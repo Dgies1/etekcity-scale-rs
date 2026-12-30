@@ -66,3 +66,12 @@ listen = "127.0.0.1:8080"
 # title = "Weight"
 # unit = "lb"            # kg or lb; default: the scale's display unit
 # goal_weight = 170      # in `unit`; drawn as a dashed line
+
+# Optional. Set aside readings that are probably someone else's: more than
+# max_deviation from the average of your counted readings over the past
+# week. They are still saved, marked "counted": false, but stay out of the
+# dashboard's charts and MQTT; the dashboard's table can flip any reading
+# between yours and not. Needs the "jsonl" [output.file].
+# [filter]
+# max_deviation = 10
+# unit = "lb"            # kg or lb

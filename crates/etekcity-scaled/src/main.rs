@@ -5,6 +5,7 @@
 mod config;
 mod dashboard;
 mod file_output;
+mod history;
 mod mqtt_output;
 mod record;
 
@@ -175,7 +176,8 @@ async fn run(cfg: Config) -> Result<()> {
         tokio::select! {
             reading = rx.recv() => {
                 let Some(reading) = reading else { continue };
-                let record = Record::new(reading, cfg.user.as_ref(), Local::now());
+                let mut record = Record::new(reading, cfg.user.as_ref(), Local::now());
+                record.verdict = judge(&cfg, &record).await;
                 deliver(&cfg, &record, file.as_ref(), mqtt.as_ref()).await;
             }
             result = &mut client_task => {
@@ -215,11 +217,40 @@ fn outputs(cfg: &Config) -> String {
     if let Some(d) = &cfg.dashboard {
         names.push(format!("dashboard {}", d.listen));
     }
+    if let Some(f) = &cfg.filter {
+        names.push(format!("filter ±{:.1} lb", f.max_deviation_kg / 0.453_592_37));
+    }
     if names.is_empty() {
         "none".to_owned()
     } else {
         names.join(", ")
     }
+}
+
+/// Apply the filter, if it is on. If the history cannot be read, the reading
+/// counts: losing a real reading is worse than keeping a stray one, which can
+/// still be set aside from the dashboard.
+async fn judge(cfg: &Config, record: &Record) -> Option<history::Verdict> {
+    let (filter, file) = (cfg.filter?, cfg.file.as_ref()?);
+    let readings = history::load_readings(&file.path).await;
+    let overrides = history::load_overrides(&history::overrides_path(&file.path)).await;
+    let (readings, overrides) = match (readings, overrides) {
+        (Ok(r), Ok(o)) => (r, o),
+        (Err(e), _) | (_, Err(e)) => {
+            tracing::warn!("Filter could not read the history, so this reading counts: {e:#}");
+            return Some(history::Verdict {
+                counted: true,
+                reference_kg: None,
+            });
+        }
+    };
+    Some(history::classify(
+        &readings,
+        &overrides,
+        record.timestamp.fixed_offset(),
+        record.reading.data.measurements.weight_kg,
+        filter.max_deviation_kg,
+    ))
 }
 
 async fn deliver(cfg: &Config, record: &Record, file: Option<&FileWriter>, mqtt: Option<&MqttPublisher>) {
@@ -231,9 +262,11 @@ async fn deliver(cfg: &Config, record: &Record, file: Option<&FileWriter>, mqtt:
             heart_rate = m.heart_rate,
             body_fat_percentage = record.metrics.get("body_fat_percentage").map(|v| v.as_f64()),
             model = record.reading.model.as_str(),
+            counted = record.counted(),
             reading = %serde_json::Value::Object(record.to_json()),
-            "Reading: {}",
-            record.summary()
+            "Reading: {}{}",
+            record.summary(),
+            set_aside_note(record)
         );
     }
     if let Some(file) = file {
@@ -241,10 +274,26 @@ async fn deliver(cfg: &Config, record: &Record, file: Option<&FileWriter>, mqtt:
             tracing::error!("Could not write reading to file: {e:#}");
         }
     }
-    if let Some(mqtt) = mqtt {
+    // Home Assistant tracks the user, so someone else's reading stays out.
+    if let Some(mqtt) = mqtt.filter(|_| record.counted()) {
         if let Err(e) = mqtt.publish(record).await.context("MQTT publish") {
             tracing::error!("Could not publish reading: {e:#}");
         }
+    }
+}
+
+fn set_aside_note(record: &Record) -> String {
+    match record.verdict {
+        Some(v) if !v.counted => {
+            let r = v.reference_kg.unwrap_or_default();
+            let diff = record.reading.data.measurements.weight_kg - r;
+            format!(
+                " (not counted: {:+.1} lb from the 7-day average of {:.1} lb; probably someone else)",
+                diff / 0.453_592_37,
+                r / 0.453_592_37
+            )
+        }
+        _ => String::new(),
     }
 }
 

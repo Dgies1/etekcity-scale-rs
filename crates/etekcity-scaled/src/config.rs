@@ -19,6 +19,14 @@ struct RawConfig {
     #[serde(default)]
     output: RawOutput,
     dashboard: Option<RawDashboard>,
+    filter: Option<RawFilter>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFilter {
+    max_deviation: f64,
+    unit: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -199,6 +207,13 @@ pub struct DashboardConfig {
     pub goal_kg: Option<f64>,
 }
 
+/// Set aside readings far from the recent average (probably someone else).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FilterConfig {
+    /// Largest difference from the 7-day average that still counts, in kg.
+    pub max_deviation_kg: f64,
+}
+
 /// The validated configuration.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -214,6 +229,8 @@ pub struct Config {
     pub journal: JournalOutput,
     /// Web dashboard, if set.
     pub dashboard: Option<DashboardConfig>,
+    /// Reading filter, if set.
+    pub filter: Option<FilterConfig>,
 }
 
 impl Config {
@@ -322,6 +339,36 @@ impl Config {
             }
         };
 
+        let filter = match raw.filter {
+            None => None,
+            Some(f) => {
+                match &raw.output.file {
+                    Some(file) if file.format == FileFormat::Jsonl => {}
+                    _ => bail!(
+                        "[filter] compares with past readings from the readings file: set [output.file] with format = \"jsonl\""
+                    ),
+                }
+                let unit = f
+                    .unit
+                    .parse::<WeightUnit>()
+                    .map_err(anyhow::Error::msg)
+                    .context("filter.unit")?;
+                let kg = match unit {
+                    WeightUnit::Kg => f.max_deviation,
+                    WeightUnit::Lb => f.max_deviation * 0.453_592_37,
+                    WeightUnit::St => bail!("filter.unit must be \"kg\" or \"lb\""),
+                };
+                if !(0.5..=50.0).contains(&kg) {
+                    bail!(
+                        "filter.max_deviation {} {} is out of range",
+                        f.max_deviation,
+                        unit.as_str()
+                    );
+                }
+                Some(FilterConfig { max_deviation_kg: kg })
+            }
+        };
+
         Ok(Self {
             client: ClientConfig {
                 address,
@@ -336,6 +383,7 @@ impl Config {
             mqtt: raw.output.mqtt,
             journal: raw.output.journal,
             dashboard,
+            filter,
         })
     }
 }
@@ -417,6 +465,33 @@ mod tests {
         // A goal needs a unit; stones are not offered.
         assert!(Config::parse(&format!("{base}{file}[dashboard]\ngoal_weight = 170\n")).is_err());
         assert!(Config::parse(&format!("{base}{file}[dashboard]\nunit = \"st\"\n")).is_err());
+    }
+
+    #[test]
+    fn filter() {
+        let base = "[scale]\naddress = \"AA:BB:CC:DD:EE:FF\"\n";
+        let file = "[output.file]\npath = \"r.jsonl\"\n";
+        assert!(Config::parse(&format!("{base}[filter]\nmax_deviation = 10\nunit = \"lb\"\n")).is_err());
+        let f = Config::parse(&format!(
+            "{base}{file}[filter]\nmax_deviation = 10\nunit = \"lb\"\n"
+        ))
+        .unwrap()
+        .filter
+        .unwrap();
+        assert!((f.max_deviation_kg - 4.535_923_7).abs() < 1e-9);
+        assert!(
+            Config::parse(&format!(
+                "{base}{file}[filter]\nmax_deviation = 10\nunit = \"st\"\n"
+            ))
+            .is_err()
+        );
+        assert!(
+            Config::parse(&format!(
+                "{base}{file}[filter]\nmax_deviation = 0\nunit = \"kg\"\n"
+            ))
+            .is_err()
+        );
+        assert!(Config::parse(&format!("{base}{file}[filter]\nmax_deviation = 10\n")).is_err());
     }
 
     #[test]

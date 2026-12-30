@@ -91,12 +91,25 @@ h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .key-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .key-dash { display: inline-block; width: 16px; border-top: 1.5px dashed var(--text-secondary); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
 th { color: var(--text-secondary); font-weight: 500; }
 .table-wrap { max-height: 420px; overflow: auto; margin-top: 8px; }
 .empty { text-align: center; padding: 56px 20px; color: var(--text-secondary); }
 .empty strong { display: block; color: var(--text-primary); font-size: 18px; margin-bottom: 6px; }
+tr.set-aside td { color: var(--text-secondary); }
+.tag {
+  display: inline-block; font-size: 12px; line-height: 18px; padding: 0 8px; margin-left: 8px;
+  border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); white-space: nowrap;
+}
+.row-action {
+  font: inherit; font-size: 12px; color: var(--text-secondary); background: transparent; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; white-space: nowrap;
+}
+.row-action:hover { color: var(--text-primary); background: var(--border); }
+.row-action:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.row-action:disabled { opacity: 0.5; cursor: default; }
+.readings-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 900px) {
   .top { grid-template-columns: 1fr; }
 }
@@ -145,17 +158,20 @@ th { color: var(--text-secondary); font-weight: 500; }
     </section>
 
     <section class="small-multiples" id="body-charts"></section>
-
-    <section class="card chart-card">
-      <h2>Readings</h2>
-      <div class="table-wrap"><table id="table"></table></div>
-    </section>
   </div>
 
   <div class="card empty" id="empty" hidden>
-    <strong>No readings yet</strong>
-    Step on the scale. Readings appear here a few seconds after the weight settles.
+    <strong id="empty-title">No readings yet</strong>
+    <span id="empty-text">Step on the scale. Readings appear here a few seconds after the weight settles.</span>
   </div>
+
+  <section class="card chart-card" id="readings-card" hidden>
+    <div class="readings-head">
+      <h2>Readings</h2>
+      <div class="sub" id="set-aside-note"></div>
+    </div>
+    <div class="table-wrap"><table id="table"></table></div>
+  </section>
 </main>
 
 <script>
@@ -398,15 +414,25 @@ function render() {
   const css = getComputedStyle(document.body);
   const blue = css.getPropertyValue("--series-1").trim();
   const muted = css.getPropertyValue("--muted-mark").trim();
-  const readings = d.readings;
+  const all = d.readings;
+  // Readings set aside as someone else's stay out of every chart and stat.
+  const readings = all.filter((r) => r.counted !== false);
   $("empty").hidden = readings.length > 0;
   $("content").hidden = readings.length === 0;
+  $("readings-card").hidden = all.length === 0;
   for (const b of document.querySelectorAll("#range button")) b.setAttribute("aria-pressed", String(+b.dataset.days === state.days));
   for (const b of document.querySelectorAll("#unit button")) b.setAttribute("aria-pressed", String(b.dataset.unit === state.unit));
-  if (!readings.length) return;
+  if (all.length) $("last-seen").textContent = `Last reading ${dateTimeFmt.format(all.at(-1).t)}`;
+  if (!readings.length) {
+    if (all.length) {
+      $("empty-title").textContent = "No counted readings";
+      $("empty-text").textContent = "Every reading so far was set aside as someone else's. Mark yours with “Mine” in the table below.";
+      renderTable(all, -Infinity);
+    }
+    return;
+  }
 
   const latest = readings.at(-1);
-  $("last-seen").textContent = `Last reading ${dateTimeFmt.format(latest.t)}`;
   const cutoff = state.days ? latest.t - state.days * DAY : -Infinity;
   const inRange = readings.filter((r) => r.t >= cutoff);
   const pts = inRange.map((r) => ({ t: r.t.getTime(), v: toUnit(r.weight_kg) }));
@@ -474,26 +500,76 @@ function render() {
   }
   pending.forEach((draw) => draw());
 
-  // Table, newest first.
+  renderTable(all, cutoff);
+}
+
+/** Every reading in range, newest first, set-aside ones included and marked. */
+function renderTable(all, cutoff) {
+  const rows = all.filter((r) => r.t >= cutoff);
+  const setAside = rows.filter((r) => r.counted === false).length;
+  $("set-aside-note").textContent = setAside
+    ? `${setAside} ${setAside === 1 ? "reading" : "readings"} set aside as someone else's`
+    : "";
+  // Change is against the previous counted reading.
+  const prevCounted = new Map();
+  let last = null;
+  for (const r of all) {
+    prevCounted.set(r, last);
+    if (r.counted !== false) last = r;
+  }
   const table = $("table");
   table.replaceChildren();
   const cols = [
-    { name: "Date", get: (r) => dateTimeFmt.format(r.t) },
+    { name: "Date", cell: (td, r) => {
+      td.textContent = dateTimeFmt.format(r.t);
+      if (r.counted === false) td.append(el("span", { class: "tag" }, "Not counted"));
+    } },
     { name: `Weight (${state.unit})`, get: (r) => fmt(toUnit(r.weight_kg)) },
-    { name: "Change", get: (r, prev) => (prev ? signed(toUnit(r.weight_kg) - toUnit(prev.weight_kg), 1, "") : "") },
+    { name: "Change", get: (r) => {
+      const prev = prevCounted.get(r);
+      return r.counted === false || !prev ? "" : signed(toUnit(r.weight_kg) - toUnit(prev.weight_kg), 1, "");
+    } },
     ...METRICS.map((m) => ({ name: `${m.name} (${metricUnit(m)})`, get: (r) => { const v = metricValue(r, m); return v == null ? "" : fmt(v, m.digits); } })),
     { name: "BMI", get: (r) => (typeof r.body_mass_index === "number" ? fmt(r.body_mass_index) : "") },
+    { name: "Whose", cell: (td, r) => {
+      const mine = r.counted !== false;
+      const b = el("button", { class: "row-action", type: "button",
+        "aria-label": `${mine ? "Not mine" : "Mine"}: reading of ${dateTimeFmt.format(r.t)}` }, mine ? "Not mine" : "Mine");
+      b.addEventListener("click", () => setCounted(r, !mine, b));
+      td.append(b);
+    } },
   ];
   const thead = el("thead"), hr = el("tr");
   cols.forEach((c) => hr.append(el("th", { scope: "col" }, c.name)));
   thead.append(hr);
   const tbody = el("tbody");
-  for (let i = inRange.length - 1; i >= 0; i--) {
-    const tr = el("tr");
-    cols.forEach((c) => tr.append(el("td", {}, c.get(inRange[i], inRange[i - 1]))));
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    const tr = el("tr", r.counted === false ? { class: "set-aside" } : {});
+    for (const c of cols) {
+      const td = el("td");
+      if (c.cell) c.cell(td, r); else td.textContent = c.get(r);
+      tr.append(td);
+    }
     tbody.append(tr);
   }
   table.append(thead, tbody);
+}
+
+async function setCounted(r, counted, button) {
+  button.disabled = true;
+  try {
+    const res = await fetch("api/counted", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timestamp: r.timestamp, counted }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    await load();
+  } catch (e) {
+    button.disabled = false;
+    button.textContent = "Failed, retry";
+  }
 }
 
 async function load() {

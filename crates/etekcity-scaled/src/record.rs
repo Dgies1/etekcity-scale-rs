@@ -8,6 +8,7 @@ use etekcity_scale::{BodyComposition, BodyMetrics, BodyMetricsV2, MetricValue, S
 use serde_json::{Map, Value, json};
 
 use crate::config::User;
+use crate::history::Verdict;
 
 const KG_PER_LB: f64 = 0.453_592_37;
 
@@ -59,6 +60,8 @@ pub struct Record {
     pub reading: ScaleReading,
     /// Body metrics, when a user profile is configured and the scale measured impedance.
     pub metrics: BTreeMap<&'static str, MetricValue>,
+    /// The filter's decision, when the filter is on.
+    pub verdict: Option<Verdict>,
 }
 
 /// Which body-composition algorithm the vendor app uses for `model`.
@@ -92,6 +95,7 @@ impl Record {
             timestamp,
             reading,
             metrics,
+            verdict: None,
         }
     }
 
@@ -136,7 +140,18 @@ impl Record {
                 obj.insert(key.into(), metric_json(*value));
             }
         }
+        if let Some(v) = self.verdict {
+            obj.insert("counted".into(), json!(v.counted));
+            if let Some(r) = v.reference_kg {
+                obj.insert("reference_kg".into(), json!((r * 100.0).round() / 100.0));
+            }
+        }
         obj
+    }
+
+    /// Whether the reading counts as the user's (true when there is no filter).
+    pub fn counted(&self) -> bool {
+        self.verdict.is_none_or(|v| v.counted)
     }
 
     /// One-line human summary for the log.

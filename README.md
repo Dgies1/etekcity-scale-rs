@@ -97,6 +97,16 @@ To try it without installing: `cargo run -p etekcity-scaled -- -v run -c my-conf
 Body metrics are added as more keys (`body_fat_percentage`, ...) when a user
 profile is set.
 
+**Someone else on the scale.** The scale can't tell people apart, so with a
+`[filter]` section the service compares each reading with the average of
+your counted readings over the past week. One more than `max_deviation` away
+(say 10 lb) is saved with `"counted": false` and kept out of the dashboard's
+charts and stats and out of MQTT. The first reading, and the first after a
+60-day gap, always counts. The dashboard's table shows set-aside readings and
+can flip any reading between yours and not; those choices are kept in
+`readings.overrides.json` next to the readings file, which is never
+rewritten.
+
 **MQTT.** For a scale at `AA:BB:CC:DD:EE:FF` with the default prefix:
 
 | Topic | Content |
