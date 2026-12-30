@@ -67,14 +67,16 @@ sudo etekcity-scaled check-config -c /etc/etekcity-scaled/config.toml
 Install and start the systemd unit:
 
 ```sh
+sudo install -D -m 0644 packaging/etekcity-scaled.sysusers /etc/sysusers.d/etekcity-scaled.conf
+sudo systemd-sysusers
 sudo install -m 0644 packaging/etekcity-scaled.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now etekcity-scaled
 journalctl -u etekcity-scaled -f
 ```
 
-The unit runs the service as a throwaway unprivileged user (`DynamicUser`)
-with a tight sandbox. The configuration stays root-only and is handed over as
+The unit runs the service as an unprivileged system user, `etekcity-scaled`,
+in a tight sandbox. The configuration stays root-only and is handed over as
 a systemd credential. Readings files must go under `/var/lib/etekcity-scaled`.
 
 To try it without installing: `cargo run -p etekcity-scaled -- -v run -c my-config.toml`.

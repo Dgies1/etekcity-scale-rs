@@ -13,9 +13,12 @@ ExecStart=/usr/local/bin/etekcity-scaled run --config ${CREDENTIALS_DIRECTORY}/c
 Restart=on-failure
 RestartSec=10
 
-# Runs as a throwaway unprivileged user. BlueZ's D-Bus policy lets any
-# user talk to it; readings files go in /var/lib/etekcity-scaled.
-DynamicUser=yes
+# Runs as an unprivileged system user (from etekcity-scaled.sysusers).
+# BlueZ's D-Bus policy lets any user talk to it; readings files go in
+# /var/lib/etekcity-scaled. Not DynamicUser=yes: BlueZ calls from a dynamic
+# user get no reply on Ubuntu, while the same sandbox with a fixed user works.
+User=etekcity-scaled
+Group=etekcity-scaled
 StateDirectory=etekcity-scaled
 NoNewPrivileges=yes
 ProtectSystem=strict
