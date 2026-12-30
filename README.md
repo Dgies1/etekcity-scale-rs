@@ -107,6 +107,25 @@ can flip any reading between yours and not; those choices are kept in
 `readings.overrides.json` next to the readings file, which is never
 rewritten.
 
+**Alexa.** With an `[alexa]` section and the private skill in
+[packaging/alexa](packaging/alexa), you can ask "Alexa, ask my scale what
+was my last weigh-in", "... how am I doing", "... how far am I from my goal",
+"... what's my body fat" or "... give me a tip". The service writes the
+answers itself, from counted readings, in the Echo's time zone: progress uses
+the 7-day average, the goal estimate uses the trend of the last four weeks,
+and tips mix notes about your own trend with general habits (not medical
+advice).
+
+Alexa calls in from Amazon's cloud, so the endpoint has to be reachable from
+the internet. It listens on its own port (127.0.0.1:8081), serves nothing but
+`/alexa`, and needs the token. With Tailscale, Funnel publishes just that
+port: `sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8081`. Then
+create a custom, Alexa-hosted (Node.js) skill in the Alexa developer console,
+paste `interaction-model.json` into the JSON editor and `lambda/index.js`
+into the code editor (with your URL and token filled in), deploy, build the
+model, and turn on testing for Development. The skill stays private to your
+Amazon account.
+
 **MQTT.** For a scale at `AA:BB:CC:DD:EE:FF` with the default prefix:
 
 | Topic | Content |

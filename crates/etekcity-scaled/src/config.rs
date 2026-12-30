@@ -20,6 +20,20 @@ struct RawConfig {
     output: RawOutput,
     dashboard: Option<RawDashboard>,
     filter: Option<RawFilter>,
+    alexa: Option<RawAlexa>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAlexa {
+    #[serde(default = "default_alexa_listen")]
+    listen: SocketAddr,
+    token: String,
+    unit: Option<String>,
+}
+
+fn default_alexa_listen() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], 8081))
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +245,8 @@ pub struct Config {
     pub dashboard: Option<DashboardConfig>,
     /// Reading filter, if set.
     pub filter: Option<FilterConfig>,
+    /// Alexa endpoint, if set.
+    pub alexa: Option<crate::alexa::AlexaConfig>,
 }
 
 impl Config {
@@ -369,6 +385,49 @@ impl Config {
             }
         };
 
+        let alexa = match raw.alexa {
+            None => None,
+            Some(a) => {
+                match &raw.output.file {
+                    Some(file) if file.format == FileFormat::Jsonl => {}
+                    _ => bail!(
+                        "[alexa] answers from the readings file: set [output.file] with format = \"jsonl\""
+                    ),
+                }
+                let token = a.token.trim().to_owned();
+                if token.len() < 32
+                    || !token
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                {
+                    bail!(
+                        "alexa.token must be at least 32 letters, digits, - or _ (make one with `openssl rand -hex 32`)"
+                    );
+                }
+                let unit = match a.unit.as_deref() {
+                    Some(u) => u
+                        .parse::<WeightUnit>()
+                        .map_err(anyhow::Error::msg)
+                        .context("alexa.unit")?,
+                    None => dashboard.as_ref().and_then(|d| d.unit).unwrap_or(WeightUnit::Lb),
+                };
+                if unit == WeightUnit::St {
+                    bail!("alexa.unit must be \"kg\" or \"lb\"");
+                }
+                if dashboard.as_ref().is_some_and(|d| d.listen == a.listen) {
+                    bail!(
+                        "alexa.listen must differ from dashboard.listen: only the Alexa endpoint should be exposed"
+                    );
+                }
+                Some(crate::alexa::AlexaConfig {
+                    listen: a.listen,
+                    token,
+                    unit,
+                    goal_kg: dashboard.as_ref().and_then(|d| d.goal_kg),
+                })
+            }
+        };
+
         Ok(Self {
             client: ClientConfig {
                 address,
@@ -384,6 +443,7 @@ impl Config {
             journal: raw.output.journal,
             dashboard,
             filter,
+            alexa,
         })
     }
 }
@@ -492,6 +552,30 @@ mod tests {
             .is_err()
         );
         assert!(Config::parse(&format!("{base}{file}[filter]\nmax_deviation = 10\n")).is_err());
+    }
+
+    #[test]
+    fn alexa() {
+        let base = "[scale]\naddress = \"AA:BB:CC:DD:EE:FF\"\n";
+        let file = "[output.file]\npath = \"r.jsonl\"\n";
+        let token = "0123456789abcdef0123456789abcdef";
+        assert!(Config::parse(&format!("{base}[alexa]\ntoken = \"{token}\"\n")).is_err());
+        let a = Config::parse(&format!(
+            "{base}{file}[dashboard]\nunit = \"lb\"\ngoal_weight = 160\n[alexa]\ntoken = \"{token}\"\n"
+        ))
+        .unwrap()
+        .alexa
+        .unwrap();
+        assert_eq!(a.listen, "127.0.0.1:8081".parse().unwrap());
+        assert_eq!(a.unit, WeightUnit::Lb);
+        assert!((a.goal_kg.unwrap() - 72.574_779_2).abs() < 1e-6);
+        assert!(Config::parse(&format!("{base}{file}[alexa]\ntoken = \"short\"\n")).is_err());
+        assert!(
+            Config::parse(&format!(
+                "{base}{file}[dashboard]\n[alexa]\nlisten = \"127.0.0.1:8080\"\ntoken = \"{token}\"\n"
+            ))
+            .is_err()
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! each reading to a file, MQTT (with Home Assistant discovery) and the
 //! systemd journal, and serves a web dashboard of the history.
 
+mod alexa;
 mod config;
 mod dashboard;
 mod file_output;
@@ -160,6 +161,11 @@ async fn run(cfg: Config) -> Result<()> {
         _ => None,
     };
 
+    let alexa = match (&cfg.alexa, &cfg.file) {
+        (Some(a), Some(f)) => Some(alexa::start(a.clone(), f.path.clone()).await?),
+        _ => None,
+    };
+
     let client = ScaleClient::new(cfg.client.clone())?;
     let (tx, mut rx) = mpsc::channel(16);
     let mut client_task = tokio::spawn(client.run(tx));
@@ -197,7 +203,7 @@ async fn run(cfg: Config) -> Result<()> {
     if let Some(mqtt) = &mqtt {
         mqtt.shutdown().await;
     }
-    if let Some(server) = dashboard {
+    for server in [dashboard, alexa].into_iter().flatten() {
         server.abort();
     }
     result
@@ -216,6 +222,9 @@ fn outputs(cfg: &Config) -> String {
     }
     if let Some(d) = &cfg.dashboard {
         names.push(format!("dashboard {}", d.listen));
+    }
+    if let Some(a) = &cfg.alexa {
+        names.push(format!("Alexa {}", a.listen));
     }
     if let Some(f) = &cfg.filter {
         names.push(format!("filter ±{:.1} lb", f.max_deviation_kg / 0.453_592_37));

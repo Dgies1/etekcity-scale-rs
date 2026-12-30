@@ -1,0 +1,179 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "my scale",
+      "intents": [
+        {
+          "name": "LastWeighInIntent",
+          "slots": [],
+          "samples": [
+            "what was my last weigh in",
+            "what was my last weigh-in",
+            "my last weigh in",
+            "last weigh in",
+            "what did I weigh",
+            "what did I weigh this morning",
+            "what did I weigh today",
+            "what's my weight",
+            "what is my weight",
+            "how much do I weigh",
+            "what was my weight",
+            "what was my last weight",
+            "what did the scale say",
+            "my weight"
+          ]
+        },
+        {
+          "name": "ProgressIntent",
+          "slots": [],
+          "samples": [
+            "how am I doing",
+            "how's my progress",
+            "how is my progress",
+            "what's my progress",
+            "my progress",
+            "how much have I lost",
+            "how much weight have I lost",
+            "what's my trend",
+            "what is my trend",
+            "what's my weekly average",
+            "what's my seven day average",
+            "what is my average",
+            "am I losing weight",
+            "give me an update",
+            "give me a progress report"
+          ]
+        },
+        {
+          "name": "GoalIntent",
+          "slots": [],
+          "samples": [
+            "how far am I from my goal",
+            "how close am I to my goal",
+            "how much to my goal",
+            "how much more do I need to lose",
+            "when will I reach my goal",
+            "when will I hit my goal",
+            "how long until I reach my goal",
+            "how long until my goal",
+            "my goal",
+            "what's left to my goal"
+          ]
+        },
+        {
+          "name": "BodyCompositionIntent",
+          "slots": [
+            {
+              "name": "metric",
+              "type": "BodyMetric"
+            }
+          ],
+          "samples": [
+            "what's my {metric}",
+            "what is my {metric}",
+            "how is my {metric}",
+            "how's my {metric}",
+            "tell me my {metric}",
+            "my {metric}",
+            "what was my {metric}",
+            "what's my body composition",
+            "what is my body composition",
+            "my body composition",
+            "body composition",
+            "give me my body stats"
+          ]
+        },
+        {
+          "name": "TipIntent",
+          "slots": [],
+          "samples": [
+            "give me a tip",
+            "tip",
+            "a tip",
+            "any tips",
+            "give me some advice",
+            "what should I do",
+            "how can I lose weight",
+            "help me lose weight",
+            "give me a weight loss tip",
+            "tell me a tip",
+            "any advice",
+            "what's my tip for today",
+            "motivate me"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "BodyMetric",
+          "values": [
+            {
+              "id": "body_fat",
+              "name": {
+                "value": "body fat",
+                "synonyms": [
+                  "fat",
+                  "body fat percentage",
+                  "fat percentage",
+                  "body fat percent"
+                ]
+              }
+            },
+            {
+              "id": "muscle",
+              "name": {
+                "value": "muscle mass",
+                "synonyms": [
+                  "muscle",
+                  "muscles",
+                  "lean mass"
+                ]
+              }
+            },
+            {
+              "id": "water",
+              "name": {
+                "value": "body water",
+                "synonyms": [
+                  "water",
+                  "hydration",
+                  "water percentage"
+                ]
+              }
+            },
+            {
+              "id": "bmi",
+              "name": {
+                "value": "BMI",
+                "synonyms": [
+                  "body mass index",
+                  "b m i"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
