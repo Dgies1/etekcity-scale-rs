@@ -108,7 +108,7 @@ can flip any reading between yours and not; those choices are kept in
 rewritten.
 
 **Alexa.** With an `[alexa]` section and the private skill in
-[packaging/alexa](packaging/alexa), you can ask "Alexa, ask my scale what
+[packaging/alexa](packaging/alexa), you can ask "Alexa, ask scale buddy what
 was my last weigh-in", "... how am I doing", "... how far am I from my goal",
 "... what's my body fat" or "... give me a tip". The service writes the
 answers itself, from counted readings, in the Echo's time zone: progress uses
@@ -134,7 +134,10 @@ runs as an AWS Lambda function in your own account (the free tier covers it):
    Node.js function, upload `skill.zip`, and add an Alexa Skills Kit trigger
    with your skill ID.
 4. Back in the Alexa console, set Build, Endpoint to the function's ARN,
-   then turn on testing for Development in the Test tab.
+   as the default and for North America (a skill with only a default
+   endpoint is never called), then turn on testing for Development in the
+   Test tab. Pick a distinctive invocation name: "my scale" never reached
+   the skill, while "scale buddy" works.
 
 The skill stays private to your Amazon account.
 

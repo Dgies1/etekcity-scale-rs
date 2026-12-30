@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "my scale",
+      "invocationName": "scale buddy",
       "intents": [
         {
           "name": "LastWeighInIntent",

@@ -76,7 +76,7 @@ listen = "127.0.0.1:8080"
 # max_deviation = 10
 # unit = "lb"            # kg or lb
 
-# Optional. Answers for an Alexa skill ("Alexa, ask my scale what was my
+# Optional. Answers for an Alexa skill ("Alexa, ask scale buddy what was my
 # last weigh-in"). Listens on its own port, separate from the dashboard, so
 # only this can be exposed to the internet (see the README). The skill sends
 # the token; make one with `openssl rand -hex 32`.
