@@ -1,0 +1,23 @@
+[package]
+name = "etekcity-scaled"
+description = "Service that reads an Etekcity smart scale and logs readings to a file, MQTT (with Home Assistant discovery) and the systemd journal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = { version = "0.4.46", features = ["serde"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+etekcity-scale = { version = "0.1.0", path = "../etekcity-scale" }
+log = "0.4.35"
+rumqttc = { version = "0.25.1", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+tracing-journald = "0.3.2"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

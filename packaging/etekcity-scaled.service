@@ -1,0 +1,41 @@
+[Unit]
+Description=Etekcity smart scale reader
+Documentation=https://github.com/Dgies1/etekcity-scale-rs
+Wants=bluetooth.service network-online.target
+After=bluetooth.service network-online.target
+
+[Service]
+Type=exec
+# The configuration is handed over as a credential, so it can stay
+# root-only (mode 0600) while the service runs unprivileged.
+LoadCredential=config.toml:/etc/etekcity-scaled/config.toml
+ExecStart=/usr/local/bin/etekcity-scaled run --config ${CREDENTIALS_DIRECTORY}/config.toml
+Restart=on-failure
+RestartSec=10
+
+# Runs as a throwaway unprivileged user. BlueZ's D-Bus policy lets any
+# user talk to it; readings files go in /var/lib/etekcity-scaled.
+DynamicUser=yes
+StateDirectory=etekcity-scaled
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

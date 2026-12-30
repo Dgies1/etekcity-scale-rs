@@ -1,0 +1,155 @@
+# etekcity-scale-rs
+
+Read Etekcity smart fitness scales over Bluetooth LE, in Rust, and run it as
+a Linux service that records every weigh-in.
+
+This is a Rust port of the Python library
+[`etekcity_esf551_ble`](https://github.com/ronnnnnnnnnnnnn/etekcity_esf551_ble)
+by Ron Ben Yosef (version 0.8.9). The protocol knowledge — frame layouts,
+the encrypted handshake, model detection and the body-composition formulas —
+comes from that project; its test vectors (captured from real scales) are
+ported here too and pass unchanged.
+
+The repository has two crates:
+
+| Crate | What it is |
+|---|---|
+| [`etekcity-scale`](crates/etekcity-scale) | The library: protocol parsing, model detection, body-composition math and a Bluetooth client ([btleplug](https://github.com/deviceplug/btleplug)). |
+| [`etekcity-scaled`](crates/etekcity-scaled) | A service that reads one scale and writes each reading to a file, MQTT (with Home Assistant discovery) and the systemd journal. |
+
+## Supported scales
+
+| Model | How readings arrive | Measures | Tested on hardware |
+|---|---|---|---|
+| ESF-551, ESF-551 (Japan) | GATT notifications | weight, impedance | ✅ ESF-551 |
+| ESF-24, ESF-17, ESF-18 | GATT command/response | weight, impedance (50 and 500 kHz) | captured frames only |
+| FIT-8S | advertisements (no connection) | weight, impedance | captured frames only |
+| EFS-A591S (Apex HR) | encrypted GATT | weight, impedance, heart rate | captured frames only |
+| EFS-C651 | encrypted GATT | weight, impedance | captured frames only |
+
+"Captured frames only" means the port reproduces the upstream library
+byte for byte on frames recorded from real scales, but nobody has run this
+Rust code against that model yet. Reports welcome.
+
+With a user profile (height, birthdate, sex), readings that include impedance
+also get body composition: BMI, body fat, fat-free weight, subcutaneous and
+visceral fat, body water, basal metabolic rate, skeletal muscle, muscle and
+bone mass, protein, metabolic age, and (for most models) scores — computed
+the way the VeSync app does.
+
+## Install the service
+
+Requirements: Linux with BlueZ, and for building, Rust 1.85+ and the D-Bus
+headers.
+
+```sh
+sudo apt install bluez libdbus-1-dev pkg-config
+cargo build --release
+sudo install -m 0755 target/release/etekcity-scaled /usr/local/bin/
+```
+
+Find your scale (step on it first: it only advertises while awake):
+
+```sh
+etekcity-scaled scan
+# D0:5C:00:xx:xx:xx  Etekcity Smart Fitness Scale  [ESF-551, -76 dBm]
+```
+
+Configure it, starting from the [example](packaging/config.example.toml):
+
+```sh
+sudo install -d /etc/etekcity-scaled
+sudo install -m 0600 packaging/config.example.toml /etc/etekcity-scaled/config.toml
+sudoedit /etc/etekcity-scaled/config.toml
+sudo etekcity-scaled check-config -c /etc/etekcity-scaled/config.toml
+```
+
+Install and start the systemd unit:
+
+```sh
+sudo install -m 0644 packaging/etekcity-scaled.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now etekcity-scaled
+journalctl -u etekcity-scaled -f
+```
+
+The unit runs the service as a throwaway unprivileged user (`DynamicUser`)
+with a tight sandbox. The configuration stays root-only and is handed over as
+a systemd credential. Readings files must go under `/var/lib/etekcity-scaled`.
+
+To try it without installing: `cargo run -p etekcity-scaled -- -v run -c my-config.toml`.
+
+## Outputs
+
+**Journal.** One line per reading, such as
+`Reading: 79.72 kg (175.8 lb), impedance 537 ohm`, with structured fields
+(`WEIGHT_KG`, `IMPEDANCE`, `READING` with the full JSON, ...) for
+`journalctl -o json`. Outside systemd the log goes to standard error.
+
+**File.** JSON lines (default) or CSV with a header row. Each reading:
+
+```json
+{"timestamp":"2026-12-30T02:48:14.815966148+00:00","address":"D0:5C:00:xx:xx:xx","name":"Etekcity Smart Fitness Scale","model":"ESF-551","hw_version":"1.0.00","sw_version":"R0010V1004","display_unit":"lb","weight_kg":79.72,"weight_lb":175.75,"impedance":537}
+```
+
+Body metrics are added as more keys (`body_fat_percentage`, ...) when a user
+profile is set.
+
+**MQTT.** For a scale at `AA:BB:CC:DD:EE:FF` with the default prefix:
+
+| Topic | Content |
+|---|---|
+| `etekcity_scale/etekcity_aabbccddeeff/state` | the latest reading, same JSON as the file (retained) |
+| `etekcity_scale/etekcity_aabbccddeeff/availability` | `online` / `offline` (last will) |
+| `homeassistant/sensor/etekcity_aabbccddeeff/<key>/config` | Home Assistant discovery |
+
+Home Assistant shows the scale as one device with a sensor per value the
+model measures. TLS connections to the broker are not supported yet.
+
+## Use the library
+
+```toml
+[dependencies]
+etekcity-scale = { git = "https://github.com/Dgies1/etekcity-scale-rs" }
+tokio = { version = "1", features = ["full"] }
+```
+
+```rust
+use etekcity_scale::client::{ClientConfig, ScaleClient};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = ScaleClient::new(ClientConfig::new("AA:BB:CC:DD:EE:FF"))?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+    tokio::spawn(client.run(tx));
+    while let Some(reading) = rx.recv().await {
+        println!("{}: {:?}", reading.model, reading.data.measurements);
+    }
+    Ok(())
+}
+```
+
+Without the default `ble` feature the crate is pure protocol code (no
+Bluetooth or D-Bus dependency): parse frames, detect models and compute body
+metrics yourself. The session logic for each model is a plain state machine
+(`handler` module) — notifications in, writes and readings out — so another
+transport can drive it.
+
+## Development
+
+```sh
+cargo test --workspace                          # needs libdbus-1-dev
+cargo test -p etekcity-scale --no-default-features   # protocol only
+cargo clippy --workspace --all-targets
+```
+
+Most tests are ports of the upstream suite and use frames captured from real
+scales, including the encrypted handshake (key derivation, the verify frame
+and the unit command must match the captures byte for byte) and body metrics
+that must equal what the VeSync app displayed.
+
+## License
+
+MIT, like the library it is ported from. See [LICENSE](LICENSE).
+
+Not affiliated with Etekcity or VeSync.

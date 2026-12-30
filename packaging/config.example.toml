@@ -1,0 +1,58 @@
+# etekcity-scaled configuration.
+# Install as /etc/etekcity-scaled/config.toml (mode 0600: it may hold a password).
+
+[scale]
+# The scale's Bluetooth address. Find it with `etekcity-scaled scan`.
+address = "AA:BB:CC:DD:EE:FF"
+
+# Optional. One of: ESF-551, "ESF-551 (Japan)", ESF-24, ESF-17, ESF-18,
+# FIT-8S, EFS-A591S, EFS-C651. Leave out (or "auto") to detect it from the
+# scale's advertisement; set it if detection says the model is ambiguous.
+model = "ESF-551"
+
+# Optional. Ask the scale to display kg, lb or st (where the model can).
+# display_unit = "kg"
+
+# Optional. Bluetooth adapter; defaults to the first one.
+# adapter = "hci0"
+
+# Optional. Seconds to ignore the scale after a session (default 5, or 10
+# for the FIT-8S).
+# cooldown_seconds = 5
+
+# ESF-24 family only. Drain readings the scale stored while nothing was
+# connected. Draining deletes them from the scale, so the VeSync app will
+# not see them. Default false.
+# clear_stored_measurements = false
+
+# Optional. With a profile, readings that include impedance also get body
+# composition (body fat, muscle, water, BMR, ...), computed as the VeSync
+# app does.
+[user]
+height_cm = 175
+birthdate = 1990-01-31
+sex = "male"        # or "female"
+athlete = false
+
+# Append every reading to a file. The systemd service may only write under
+# /var/lib/etekcity-scaled.
+[output.file]
+path = "/var/lib/etekcity-scaled/readings.jsonl"
+format = "jsonl"    # or "csv"
+
+# Publish readings to an MQTT broker. Home Assistant picks the scale up
+# automatically through MQTT discovery.
+[output.mqtt]
+host = "localhost"
+port = 1883
+# username = "scale"
+# password = "secret"
+# client_id = "etekcity-scaled"
+# topic_prefix = "etekcity_scale"
+# discovery = true
+# discovery_prefix = "homeassistant"
+# retain = true
+
+# Log each reading to the systemd journal (standard error when run by hand).
+[output.journal]
+enabled = true
