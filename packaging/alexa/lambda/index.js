@@ -1,6 +1,8 @@
-// Alexa skill for etekcity-scaled. Paste into an Alexa-hosted (Node.js)
-// skill's lambda/index.js, and set the two values below. The skill relays
-// each question to your service's /alexa endpoint and speaks the answer.
+// Alexa skill for etekcity-scaled, run as an AWS Lambda function (Node.js).
+// Set the three values below, then build the upload zip with
+// `npm install --omit=dev && zip -r ../skill.zip index.js package.json node_modules`.
+// The skill relays each question to your service's /alexa endpoint and
+// speaks the answer.
 
 const Alexa = require('ask-sdk-core');
 const https = require('https');
@@ -10,6 +12,9 @@ const https = require('https');
 const SCALE_URL = 'https://REPLACE-ME.ts.net:8443/alexa';
 // The [alexa] token from the service's configuration.
 const SCALE_TOKEN = 'REPLACE-ME';
+// Your skill's ID (amzn1.ask.skill....), from the Alexa developer console.
+// The function then answers only that skill.
+const SKILL_ID = 'REPLACE-ME';
 
 const HELP =
   'You can ask: what was my last weigh-in, how am I doing, how far am I from my goal, ' +
@@ -166,4 +171,5 @@ exports.handler = Alexa.SkillBuilders.custom()
     SessionEndedHandler,
   )
   .addErrorHandlers(ErrorHandler)
+  .withSkillId(SKILL_ID)
   .lambda();

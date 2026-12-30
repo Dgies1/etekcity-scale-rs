@@ -1,0 +1,11 @@
+{
+  "name": "etekcity-scaled-alexa",
+  "version": "1.0.0",
+  "description": "Alexa skill that relays questions to etekcity-scaled's /alexa endpoint",
+  "main": "index.js",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "ask-sdk-core": "^2.14.0"
+  }
+}

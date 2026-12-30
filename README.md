@@ -119,12 +119,24 @@ advice).
 Alexa calls in from Amazon's cloud, so the endpoint has to be reachable from
 the internet. It listens on its own port (127.0.0.1:8081), serves nothing but
 `/alexa`, and needs the token. With Tailscale, Funnel publishes just that
-port: `sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8081`. Then
-create a custom, Alexa-hosted (Node.js) skill in the Alexa developer console,
-paste `interaction-model.json` into the JSON editor and `lambda/index.js`
-into the code editor (with your URL and token filled in), deploy, build the
-model, and turn on testing for Development. The skill stays private to your
-Amazon account.
+port: `sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8081`.
+
+Amazon no longer hosts new skills' code (since December 2026), so the skill
+runs as an AWS Lambda function in your own account (the free tier covers it):
+
+1. In the Alexa developer console, create a custom skill with your own
+   hosting, and paste `interaction-model.json` into Build, Interaction
+   Model, JSON Editor. Save and build.
+2. Fill in `SCALE_URL`, `SCALE_TOKEN` and `SKILL_ID` in `lambda/index.js`,
+   then in `lambda/` run
+   `npm install --omit=dev && zip -r ../skill.zip index.js package.json node_modules`.
+3. In AWS Lambda, in us-east-1 (N. Virginia) for North America, create a
+   Node.js function, upload `skill.zip`, and add an Alexa Skills Kit trigger
+   with your skill ID.
+4. Back in the Alexa console, set Build, Endpoint to the function's ARN,
+   then turn on testing for Development in the Test tab.
+
+The skill stays private to your Amazon account.
 
 **MQTT.** For a scale at `AA:BB:CC:DD:EE:FF` with the default prefix:
 
