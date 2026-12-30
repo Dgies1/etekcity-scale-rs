@@ -56,3 +56,13 @@ port = 1883
 # Log each reading to the systemd journal (standard error when run by hand).
 [output.journal]
 enabled = true
+
+# Optional. A web page with the weight trend, body composition and every
+# reading, read from the [output.file] history (which must be "jsonl").
+# It listens on this machine only; put a reverse proxy such as Caddy in
+# front to reach it from other devices (see the README).
+[dashboard]
+listen = "127.0.0.1:8080"
+# title = "Weight"
+# unit = "lb"            # kg or lb; default: the scale's display unit
+# goal_weight = 170      # in `unit`; drawn as a dashed line

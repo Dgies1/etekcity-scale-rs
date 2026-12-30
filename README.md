@@ -106,6 +106,30 @@ profile is set.
 Home Assistant shows the scale as one device with a sensor per value the
 model measures. TLS connections to the broker are not supported yet.
 
+**Dashboard.** With a `[dashboard]` section the service serves a web page:
+the latest weight, the change over the chosen range, the 7-day average, the
+weight trend with an optional goal line, body fat, muscle and water charts,
+and a table of every reading, in light or dark mode and in kg or lb. It reads
+its history from the JSON-lines readings file, so `[output.file]` must be
+set with `format = "jsonl"`.
+
+It listens on `127.0.0.1:8080` by default, so only this machine can reach
+it. To open it from your phone or laptop, put a reverse proxy in front;
+[packaging/Caddyfile.example](packaging/Caddyfile.example) serves it as
+`https://scale.home.arpa` with Caddy's own certificate and answers only the
+local network:
+
+```sh
+sudo apt install caddy
+sudo install -m 0644 packaging/Caddyfile.example /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+```
+
+Then make the name resolve to this machine (a DNS entry on your router, or
+the hosts file on each device) and trust Caddy's root certificate on each
+device once, as the Caddyfile describes. Alternatively, set
+`listen = "0.0.0.0:8080"` to serve plain HTTP on the network directly.
+
 ## Use the library
 
 ```toml

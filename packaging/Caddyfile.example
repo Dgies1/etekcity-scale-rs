@@ -1,0 +1,21 @@
+# Caddy in front of the etekcity-scaled dashboard.
+# Install as /etc/caddy/Caddyfile (or add the site block to yours), then
+# `sudo systemctl reload caddy`.
+#
+# A name ending in .home.arpa is reserved for home networks. Make it resolve
+# to this machine: a DNS entry on your router, or a line in each device's
+# hosts file such as `192.168.1.10  scale.home.arpa`.
+
+scale.home.arpa {
+	# Caddy's own certificate authority: no internet access needed. Each
+	# device trusts it once by installing Caddy's root certificate,
+	# /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+	# (until then the browser shows a warning).
+	tls internal
+
+	# Health data: answer only the local network and Tailscale.
+	@outside not remote_ip 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 ::1 fc00::/7 fe80::/10
+	abort @outside
+
+	reverse_proxy 127.0.0.1:8080
+}

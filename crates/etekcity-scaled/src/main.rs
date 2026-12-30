@@ -1,8 +1,9 @@
 //! `etekcity-scaled`: reads an Etekcity smart scale over Bluetooth and sends
 //! each reading to a file, MQTT (with Home Assistant discovery) and the
-//! systemd journal.
+//! systemd journal, and serves a web dashboard of the history.
 
 mod config;
+mod dashboard;
 mod file_output;
 mod mqtt_output;
 mod record;
@@ -153,6 +154,11 @@ async fn run(cfg: Config) -> Result<()> {
         .as_ref()
         .map(|m| MqttPublisher::start(m, &cfg.client.address, cfg.client.model, cfg.user.is_some()));
 
+    let dashboard = match (&cfg.dashboard, &cfg.file) {
+        (Some(d), Some(f)) => Some(dashboard::start(d.clone(), f.path.clone()).await?),
+        _ => None,
+    };
+
     let client = ScaleClient::new(cfg.client.clone())?;
     let (tx, mut rx) = mpsc::channel(16);
     let mut client_task = tokio::spawn(client.run(tx));
@@ -189,6 +195,9 @@ async fn run(cfg: Config) -> Result<()> {
     if let Some(mqtt) = &mqtt {
         mqtt.shutdown().await;
     }
+    if let Some(server) = dashboard {
+        server.abort();
+    }
     result
 }
 
@@ -202,6 +211,9 @@ fn outputs(cfg: &Config) -> String {
     }
     if cfg.journal.enabled {
         names.push("journal".to_owned());
+    }
+    if let Some(d) = &cfg.dashboard {
+        names.push(format!("dashboard {}", d.listen));
     }
     if names.is_empty() {
         "none".to_owned()

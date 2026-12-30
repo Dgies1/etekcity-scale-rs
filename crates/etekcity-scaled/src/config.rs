@@ -1,5 +1,6 @@
 //! The configuration file (TOML).
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -17,6 +18,21 @@ struct RawConfig {
     user: Option<RawUser>,
     #[serde(default)]
     output: RawOutput,
+    dashboard: Option<RawDashboard>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDashboard {
+    #[serde(default = "default_listen")]
+    listen: SocketAddr,
+    title: Option<String>,
+    unit: Option<String>,
+    goal_weight: Option<f64>,
+}
+
+fn default_listen() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], 8080))
 }
 
 #[derive(Debug, Deserialize)]
@@ -170,6 +186,19 @@ pub struct User {
     pub athlete: bool,
 }
 
+/// The web dashboard.
+#[derive(Debug, Clone)]
+pub struct DashboardConfig {
+    /// Address and port to listen on.
+    pub listen: SocketAddr,
+    /// Page title.
+    pub title: String,
+    /// Unit the page shows by default (kg or lb); else the scale's display unit.
+    pub unit: Option<WeightUnit>,
+    /// Goal weight, in kg.
+    pub goal_kg: Option<f64>,
+}
+
 /// The validated configuration.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -183,6 +212,8 @@ pub struct Config {
     pub mqtt: Option<MqttOutput>,
     /// Journal output.
     pub journal: JournalOutput,
+    /// Web dashboard, if set.
+    pub dashboard: Option<DashboardConfig>,
 }
 
 impl Config {
@@ -248,6 +279,49 @@ impl Config {
             }
         }
 
+        let dashboard = match raw.dashboard {
+            None => None,
+            Some(d) => {
+                match &raw.output.file {
+                    Some(f) if f.format == FileFormat::Jsonl => {}
+                    _ => bail!(
+                        "[dashboard] reads its history from the readings file: set [output.file] with format = \"jsonl\""
+                    ),
+                }
+                let unit = d
+                    .unit
+                    .as_deref()
+                    .map(str::parse::<WeightUnit>)
+                    .transpose()
+                    .map_err(anyhow::Error::msg)
+                    .context("dashboard.unit")?;
+                if unit == Some(WeightUnit::St) {
+                    bail!("dashboard.unit must be \"kg\" or \"lb\"");
+                }
+                let goal_kg = match d.goal_weight {
+                    None => None,
+                    Some(g) => {
+                        let Some(u) = unit else {
+                            bail!(
+                                "dashboard.goal_weight needs dashboard.unit, so it is clear whether it is kg or lb"
+                            );
+                        };
+                        let kg = if u == WeightUnit::Lb { g * 0.453_592_37 } else { g };
+                        if !(10.0..=300.0).contains(&kg) {
+                            bail!("dashboard.goal_weight {g} is out of range");
+                        }
+                        Some(kg)
+                    }
+                };
+                Some(DashboardConfig {
+                    listen: d.listen,
+                    title: d.title.unwrap_or_else(|| "Weight".to_owned()),
+                    unit,
+                    goal_kg,
+                })
+            }
+        };
+
         Ok(Self {
             client: ClientConfig {
                 address,
@@ -261,6 +335,7 @@ impl Config {
             file: raw.output.file,
             mqtt: raw.output.mqtt,
             journal: raw.output.journal,
+            dashboard,
         })
     }
 }
@@ -309,6 +384,39 @@ mod tests {
         }
         assert!(Config::parse(&format!("{base}birthdate = 1990-01-31T08:00:00\n")).is_err());
         assert!(Config::parse(&format!("{base}birthdate = \"31/01/1990\"\n")).is_err());
+    }
+
+    #[test]
+    fn dashboard() {
+        let base = "[scale]\naddress = \"AA:BB:CC:DD:EE:FF\"\n";
+        let file = "[output.file]\npath = \"r.jsonl\"\n";
+        // Needs the JSON-lines file.
+        assert!(Config::parse(&format!("{base}[dashboard]\n")).is_err());
+        assert!(
+            Config::parse(&format!(
+                "{base}[output.file]\npath = \"r.csv\"\nformat = \"csv\"\n[dashboard]\n"
+            ))
+            .is_err()
+        );
+        let d = Config::parse(&format!("{base}{file}[dashboard]\n"))
+            .unwrap()
+            .dashboard
+            .unwrap();
+        assert_eq!(d.listen, "127.0.0.1:8080".parse().unwrap());
+        assert_eq!(d.title, "Weight");
+        assert_eq!((d.unit, d.goal_kg), (None, None));
+        let d = Config::parse(&format!(
+            "{base}{file}[dashboard]\nlisten = \"0.0.0.0:9000\"\nunit = \"lb\"\ngoal_weight = 170\n"
+        ))
+        .unwrap()
+        .dashboard
+        .unwrap();
+        assert_eq!(d.unit, Some(WeightUnit::Lb));
+        assert!((d.goal_kg.unwrap() - 77.110_7).abs() < 1e-3);
+        assert_eq!(d.listen.port(), 9000);
+        // A goal needs a unit; stones are not offered.
+        assert!(Config::parse(&format!("{base}{file}[dashboard]\ngoal_weight = 170\n")).is_err());
+        assert!(Config::parse(&format!("{base}{file}[dashboard]\nunit = \"st\"\n")).is_err());
     }
 
     #[test]
