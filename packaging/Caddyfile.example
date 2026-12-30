@@ -19,3 +19,12 @@ scale.home.arpa {
 
 	reverse_proxy 127.0.0.1:8080
 }
+
+# On Tailscale with MagicDNS and HTTPS certificates turned on, the machine's
+# own name gets a real certificate, with nothing to trust per device. Add
+# TS_PERMIT_CERT_UID=caddy to /etc/default/tailscaled, restart tailscaled,
+# and use a block like this (with your machine and tailnet names):
+#
+# machine.tailnet-name.ts.net {
+# 	reverse_proxy 127.0.0.1:8080
+# }

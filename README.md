@@ -129,7 +129,9 @@ sudo systemctl reload caddy
 
 Then make the name resolve to this machine (a DNS entry on your router, or
 the hosts file on each device) and trust Caddy's root certificate on each
-device once, as the Caddyfile describes. Alternatively, set
+device once, as the Caddyfile describes. On Tailscale, the example also
+shows how to use the machine's `.ts.net` name instead, which gets a real
+certificate and works on every device in your tailnet. Alternatively, set
 `listen = "0.0.0.0:8080"` to serve plain HTTP on the network directly.
 
 ## Use the library
