@@ -400,7 +400,7 @@ impl Speaker {
             } else if week_lb > 0.3 && self.goal_kg.is_some_and(|g| last.kg > g) {
                 personal.push(
                     "Your trend has crept up a little lately. Day-to-day jumps are mostly water, so look \
-                     at the weekly average, and check whether snacks or drinks have slipped back in."
+                     at the weekly average, and check whether extra bites or drinks have slipped back in."
                         .into(),
                 );
             } else if week_lb < -0.2 {
@@ -430,8 +430,8 @@ impl Speaker {
 const GENERAL_TIPS: &[&str] = &[
     "Your weight can swing two to four pounds from one day to the next, mostly from water and salt. The \
      weekly average is the number to watch.",
-    "Protein keeps you full longer. Try to include some at every meal, like eggs, Greek yogurt, chicken, \
-     fish, beans or tofu.",
+    "Protein keeps you full longer and protects your muscle. Build each meal around it, like tofu, tempeh, \
+     seitan, lentils, beans or edamame.",
     "Short on sleep? It raises hunger hormones. Aiming for seven or more hours makes cravings easier to \
      manage.",
     "A glass of water before meals can help you feel full sooner, and thirst is easy to mistake for hunger.",
@@ -440,8 +440,8 @@ const GENERAL_TIPS: &[&str] = &[
     "Liquid calories add up fast. Swapping soda, juice or sweet coffee drinks for water or unsweetened \
      drinks is one of the easiest changes.",
     "Eating slowly gives your body time to notice it's full. Try putting your fork down between bites.",
-    "Plan for the hard moments. Keeping easy, healthy snacks around makes the vending machine less \
-     tempting.",
+    "Plan for the hard moments. Black coffee, tea or sparkling water can carry you through a hunger wave \
+     until your next meal.",
     "Strength training two or three times a week helps you keep muscle while you lose fat.",
 ];
 
