@@ -178,11 +178,20 @@ async fn run(cfg: Config) -> Result<()> {
         outputs(&cfg)
     );
 
+    let mut last: Option<Seen> = None;
     let result = loop {
         tokio::select! {
             reading = rx.recv() => {
                 let Some(reading) = reading else { continue };
-                let mut record = Record::new(reading, cfg.user.as_ref(), Local::now());
+                let now = Local::now();
+                let m = &reading.data.measurements;
+                let seen = Seen { at: now, weight_kg: m.weight_kg, impedance: m.impedance };
+                if is_repeat(last.as_ref(), &seen) {
+                    tracing::debug!("Ignoring a repeat of the last reading ({:.2} kg)", seen.weight_kg);
+                    continue;
+                }
+                last = Some(seen);
+                let mut record = Record::new(reading, cfg.user.as_ref(), now);
                 record.verdict = judge(&cfg, &record).await;
                 deliver(&cfg, &record, file.as_ref(), mqtt.as_ref()).await;
             }
@@ -207,6 +216,28 @@ async fn run(cfg: Config) -> Result<()> {
         server.abort();
     }
     result
+}
+
+/// What is needed to recognize a repeat of the last reading.
+struct Seen {
+    at: chrono::DateTime<Local>,
+    weight_kg: f64,
+    impedance: Option<u32>,
+}
+
+/// How long after a reading the scale may send it again.
+const REPEAT_WINDOW: chrono::TimeDelta = chrono::TimeDelta::seconds(90);
+
+/// Whether `new` is the scale sending `last` again: the same weight, no new
+/// impedance, within [`REPEAT_WINDOW`]. A reading that adds an impedance the
+/// last one lacked is kept, since it carries body composition.
+fn is_repeat(last: Option<&Seen>, new: &Seen) -> bool {
+    let Some(last) = last else { return false };
+    let elapsed = new.at - last.at;
+    elapsed >= chrono::TimeDelta::zero()
+        && elapsed <= REPEAT_WINDOW
+        && (new.weight_kg - last.weight_kg).abs() < 0.005
+        && (new.impedance.is_none() || new.impedance == last.impedance)
 }
 
 fn outputs(cfg: &Config) -> String {
@@ -319,4 +350,51 @@ async fn shutdown_signal() {
     }
     #[cfg(not(unix))]
     let _ = ctrl_c.await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn seen(secs: i64, weight_kg: f64, impedance: Option<u32>) -> Seen {
+        let at = Local.with_ymd_and_hms(2026, 12, 30, 21, 35, 0).unwrap() + chrono::TimeDelta::seconds(secs);
+        Seen {
+            at,
+            weight_kg,
+            impedance,
+        }
+    }
+
+    #[test]
+    fn first_reading_is_never_a_repeat() {
+        assert!(!is_repeat(None, &seen(0, 79.45, None)));
+    }
+
+    #[test]
+    fn same_weight_seconds_later_is_a_repeat() {
+        let last = seen(0, 79.45, None);
+        assert!(is_repeat(Some(&last), &seen(11, 79.45, None)));
+        assert!(is_repeat(Some(&last), &seen(90, 79.45, None)));
+    }
+
+    #[test]
+    fn later_or_different_readings_are_kept() {
+        let last = seen(0, 79.45, None);
+        assert!(!is_repeat(Some(&last), &seen(91, 79.45, None)));
+        assert!(!is_repeat(Some(&last), &seen(10, 79.13, None)));
+        assert!(!is_repeat(Some(&last), &seen(-5, 79.45, None)));
+    }
+
+    #[test]
+    fn a_reading_that_adds_impedance_is_kept() {
+        assert!(!is_repeat(
+            Some(&seen(0, 79.45, None)),
+            &seen(5, 79.45, Some(537))
+        ));
+        let with = seen(0, 79.45, Some(537));
+        assert!(is_repeat(Some(&with), &seen(5, 79.45, Some(537))));
+        assert!(is_repeat(Some(&with), &seen(5, 79.45, None)));
+        assert!(!is_repeat(Some(&with), &seen(5, 79.45, Some(540))));
+    }
 }
