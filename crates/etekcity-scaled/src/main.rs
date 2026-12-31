@@ -187,7 +187,7 @@ async fn run(cfg: Config) -> Result<()> {
                 let m = &reading.data.measurements;
                 let seen = Seen { at: now, weight_kg: m.weight_kg, impedance: m.impedance };
                 if is_repeat(last.as_ref(), &seen) {
-                    tracing::debug!("Ignoring a repeat of the last reading ({:.2} kg)", seen.weight_kg);
+                    tracing::debug!("Ignoring a repeat of the last weigh-in ({:.2} kg)", seen.weight_kg);
                     continue;
                 }
                 last = Some(seen);
@@ -225,11 +225,13 @@ struct Seen {
     impedance: Option<u32>,
 }
 
-/// How long after a reading the scale may send it again.
+/// How long after a reading a matching one counts as the same weigh-in.
 const REPEAT_WINDOW: chrono::TimeDelta = chrono::TimeDelta::seconds(90);
 
-/// Whether `new` is the scale sending `last` again: the same weight, no new
-/// impedance, within [`REPEAT_WINDOW`]. A reading that adds an impedance the
+/// Whether `new` repeats `last`: the same weight, no new impedance, within
+/// [`REPEAT_WINDOW`]. Stepping on again to double-check gives the same
+/// weight, and counting it more than once would weight the averages toward
+/// that moment. A reading that adds an impedance the
 /// last one lacked is kept, since it carries body composition.
 fn is_repeat(last: Option<&Seen>, new: &Seen) -> bool {
     let Some(last) = last else { return false };
